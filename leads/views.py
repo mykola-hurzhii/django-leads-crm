@@ -5,81 +5,70 @@ from django.http import JsonResponse
 from django.views.decorators.csrf import csrf_exempt
 from .models import Lead
 
-TELEGRAM_TOKEN = os.environ.get(
-    "TELEGRAM_TOKEN", "9061682504:AAHdVk4bMwRX8sK46hrP35zJu9VhVuTfYy0"
-)
-ADMIN_ID = os.environ.get("ADMIN_ID", "5281798463")
+TELEGRAM_TOKEN = os.environ.get("TELEGRAM_TOKEN", "9061682504:AAHdVk4bMwRX8sK46hrP35zJu9VhVuTfYy0")
+ADMIN_ID = int(os.environ.get("ADMIN_ID", 5281798463))
 
 
-def notify_telegram_admin(lead):
-    """Надсилає сповіщення менеджеру в Telegram про нову заявку з сайту."""
-    if not TELEGRAM_TOKEN or "ВСТАВ_СЮДИ" in TELEGRAM_TOKEN:
+def send_telegram_alert(client_name, phone, product, area_ha):
+    if not TELEGRAM_TOKEN:
         return
-
     text = (
-        f"🌐 <b>Нова заявка з сайту АгроПостач Плюс!</b>\n\n"
-        f"👤 <b>Клієнт:</b> {lead.client_name}\n"
-        f"📞 <b>Телефон:</b> {lead.phone}\n"
-        f"📋 <b>Деталі:</b> {lead.product}\n"
-        f"🌾 <b>Площа:</b> {lead.area_ha} га\n"
-        f"🗄 <b>CRM ID:</b> #{lead.id}"
+        f"🌐 *Нова заявка з B2B-сайту!*\n\n"
+        f"👤 *Клієнт:* {client_name}\n"
+        f"📞 *Телефон:* `{phone}`\n"
+        f"🌾 *Запит:* {product}\n"
+        f"📐 *Площа:* {area_ha} га"
     )
-
     url = f"https://api.telegram.org/bot{TELEGRAM_TOKEN}/sendMessage"
     payload = json.dumps({
         "chat_id": ADMIN_ID,
         "text": text,
-        "parse_mode": "HTML",
+        "parse_mode": "Markdown",
     }).encode("utf-8")
-
     req = urllib.request.Request(
-        url,
-        data=payload,
-        headers={"Content-Type": "application/json"},
-        method="POST",
+        url, data=payload, headers={"Content-Type": "application/json"}, method="POST"
     )
     try:
-        urllib.request.urlopen(req, timeout=5)
+        urllib.request.urlopen(req, timeout=10)
     except Exception as e:
-        print(f"[Помилка сповіщення в Telegram]: {e}")
+        print(f"[Telegram alert error]: {e}")
 
 
 @csrf_exempt
-def create_lead_api(request):
+def new_lead_api(request):
+    response_headers = {
+        "Access-Control-Allow-Origin": "*",
+        "Access-Control-Allow-Methods": "POST, OPTIONS",
+        "Access-Control-Allow-Headers": "Content-Type",
+        "Access-Control-Allow-Private-Network": "true",
+    }
+
     if request.method == "OPTIONS":
-        response = JsonResponse({"status": "ok"})
-        response["Access-Control-Allow-Origin"] = "*"
-        response["Access-Control-Allow-Methods"] = "POST, OPTIONS"
-        response["Access-Control-Allow-Headers"] = "Content-Type"
-        response["Access-Control-Allow-Private-Network"] = "true"
-        return response
+        return JsonResponse({"status": "ok"}, headers=response_headers)
 
-    if request.method == "POST":
-        try:
-            data = json.loads(request.body)
-            client_name = data.get("client_name", "Без імені")[:100]
+    if request.method != "POST":
+        return JsonResponse(
+            {"error": "Method not allowed"}, status=405, headers=response_headers
+        )
 
-            lead = Lead.objects.create(
-                client_name=client_name,
-                phone=data.get("phone", "")[:30],
-                product=data.get("product", "Запит із сайту")[:200],
-                area_ha=int(data.get("area_ha", 0) or 0),
-                status="new",
-            )
+    try:
+        data = json.loads(request.body.decode("utf-8"))
+        client_name = data.get("client_name", "Клієнт із сайту")
+        phone = data.get("phone", "Не вказано")
+        product = data.get("product") or data.get("comment") or "Заявка з калькулятора"
+        area_ha = int(data.get("area_ha") or data.get("area") or 0)
 
-            # Відправляємо в Telegram лише заявки із сайту (бо бот шле свої сам)
-            if not client_name.endswith("(TG)"):
-                notify_telegram_admin(lead)
+        Lead.objects.create(
+            client_name=client_name,
+            phone=phone,
+            product=product,
+            area_ha=area_ha,
+        )
 
-            response = JsonResponse({"status": "success", "id": lead.id})
-            response["Access-Control-Allow-Origin"] = "*"
-            response["Access-Control-Allow-Private-Network"] = "true"
-            return response
+        # Якщо заявка прийшла із сайту (а не з Telegram-бота), дублюємо сповіщення в Telegram
+        if not client_name.endswith("(TG)"):
+            send_telegram_alert(client_name, phone, product, area_ha)
 
-        except Exception as e:
-            response = JsonResponse({"status": "error", "message": str(e)}, status=400)
-            response["Access-Control-Allow-Origin"] = "*"
-            response["Access-Control-Allow-Private-Network"] = "true"
-            return response
-
-    return JsonResponse({"status": "method not allowed"}, status=405)
+        return JsonResponse({"status": "ok"}, status=200, headers=response_headers)
+    except Exception as e:
+        return JsonResponse({"error": str(e)}, status=400, headers=response_headers)
