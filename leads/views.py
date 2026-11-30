@@ -1,12 +1,17 @@
 import json
 import os
 import urllib.request
-from django.http import JsonResponse
-from django.views.decorators.csrf import csrf_exempt
-from .models import Lead
+from django.conf import settings
+from rest_framework import status
+from rest_framework.decorators import api_view
+from rest_framework.response import Response
+from .models import Product
+from .serializers import LeadSerializer, ProductSerializer
 
-TELEGRAM_TOKEN = os.environ.get("TELEGRAM_TOKEN", "9061682504:AAHdVk4bMwRX8sK46hrP35zJu9VhVuTfYy0")
-ADMIN_ID = int(os.environ.get("ADMIN_ID", 5281798463))
+TELEGRAM_TOKEN = os.environ.get(
+    "TELEGRAM_TOKEN", "9061682504:AAHdVk4bMwRX8sK46hrP35zJu9VhVuTfYy0"
+)
+ADMIN_ID = os.environ.get("ADMIN_ID", "5281798463")
 
 
 def send_telegram_alert(client_name, phone, product, area_ha):
@@ -34,41 +39,32 @@ def send_telegram_alert(client_name, phone, product, area_ha):
         print(f"[Telegram alert error]: {e}")
 
 
-@csrf_exempt
+@api_view(['GET'])
+def products_list_api(request):
+    """Повертає список товарів у наявності для сайту та Telegram-бота."""
+    products = Product.objects.filter(in_stock=True)
+    serializer = ProductSerializer(products, many=True)
+    return Response(serializer.data, status=status.HTTP_200_OK)
+
+
+@api_view(['POST'])
 def new_lead_api(request):
-    response_headers = {
-        "Access-Control-Allow-Origin": "*",
-        "Access-Control-Allow-Methods": "POST, OPTIONS",
-        "Access-Control-Allow-Headers": "Content-Type",
-        "Access-Control-Allow-Private-Network": "true",
-    }
-
-    if request.method == "OPTIONS":
-        return JsonResponse({"status": "ok"}, headers=response_headers)
-
-    if request.method != "POST":
-        return JsonResponse(
-            {"error": "Method not allowed"}, status=405, headers=response_headers
+    """Захищений ендпоінт прийому заявок із сайту та Telegram-бота."""
+    api_key = request.headers.get("X-API-Key")
+    if api_key != settings.CRM_API_KEY:
+        return Response(
+            {"error": "Invalid or missing API Key"},
+            status=status.HTTP_403_FORBIDDEN,
         )
 
-    try:
-        data = json.loads(request.body.decode("utf-8"))
-        client_name = data.get("client_name", "Клієнт із сайту")
-        phone = data.get("phone", "Не вказано")
-        product = data.get("product") or data.get("comment") or "Заявка з калькулятора"
-        area_ha = int(data.get("area_ha") or data.get("area") or 0)
-
-        Lead.objects.create(
-            client_name=client_name,
-            phone=phone,
-            product=product,
-            area_ha=area_ha,
+    serializer = LeadSerializer(data=request.data)
+    if serializer.is_valid():
+        lead = serializer.save()
+        if not lead.client_name.endswith("(TG)"):
+            send_telegram_alert(lead.client_name, lead.phone, lead.product, lead.area_ha)
+        return Response(
+            {"status": "ok", "lead": serializer.data},
+            status=status.HTTP_201_CREATED,
         )
 
-        # Якщо заявка прийшла із сайту (а не з Telegram-бота), дублюємо сповіщення в Telegram
-        if not client_name.endswith("(TG)"):
-            send_telegram_alert(client_name, phone, product, area_ha)
-
-        return JsonResponse({"status": "ok"}, status=200, headers=response_headers)
-    except Exception as e:
-        return JsonResponse({"error": str(e)}, status=400, headers=response_headers)
+    return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)

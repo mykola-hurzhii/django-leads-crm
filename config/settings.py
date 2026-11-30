@@ -27,7 +27,10 @@ DEBUG = True
 
 ALLOWED_HOSTS = ['mykolahurzhii.pythonanywhere.com', '127.0.0.1', 'localhost']
 
-CSRF_TRUSTED_ORIGINS = ['https://mykolahurzhii.pythonanywhere.com']
+CSRF_TRUSTED_ORIGINS = [
+    'https://mykolahurzhii.pythonanywhere.com',
+    'https://mykola-hurzhii.github.io',
+]
 
 
 # Application definition
@@ -39,10 +42,15 @@ INSTALLED_APPS = [
     'django.contrib.sessions',
     'django.contrib.messages',
     'django.contrib.staticfiles',
+    # Сторонні бібліотеки:
+    'rest_framework',
+    'corsheaders',
+    # Наші додатки:
     'leads',
 ]
 
 MIDDLEWARE = [
+    'corsheaders.middleware.CorsMiddleware',  # Обов'язково першим!
     'django.middleware.security.SecurityMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
@@ -129,3 +137,10 @@ MAILERS = {
         'BACKEND': 'django.core.mail.backends.console.EmailBackend',
     },
 }
+
+import os
+
+CORS_ALLOW_ALL_ORIGINS = True  # Дозволяємо запити з GitHub Pages та локального ПК
+
+# Секретний ключ для захисту POST-запитів (на продакшені винесемо в змінні оточення)
+CRM_API_KEY = os.environ.get("CRM_API_KEY", "agro-secret-key-2026")
