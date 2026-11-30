@@ -4,6 +4,9 @@ from .models import Lead, Product
 
 class ProductSerializer(serializers.ModelSerializer):
     category_display = serializers.CharField(source='get_category_display', read_only=True)
+    price = serializers.DecimalField(
+        source='active_price', max_digits=10, decimal_places=2, read_only=True
+    )
 
     class Meta:
         model = Product
@@ -26,7 +29,6 @@ class LeadSerializer(serializers.ModelSerializer):
         read_only_fields = ['id', 'status', 'created_at']
 
     def to_internal_value(self, data):
-        # Підтримуємо сумісність старих полів (comment -> product, area -> area_ha)
         mutable_data = dict(data)
         if 'product' not in mutable_data and 'comment' in mutable_data:
             mutable_data['product'] = mutable_data['comment']
