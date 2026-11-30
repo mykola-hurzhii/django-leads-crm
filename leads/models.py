@@ -35,7 +35,33 @@ class Product(models.Model):
     category = models.CharField("Категорія", max_length=20, choices=CATEGORY_CHOICES)
     unit = models.CharField("Одиниця виміру", max_length=20, default="т")
     norm_per_ha = models.FloatField("Норма витрати на 1 га")
-    price = models.DecimalField("Ціна за одиницю (грн)", max_digits=10, decimal_places=2)
+
+    # Двоконтурне ціноутворення: ручна ціна + автопарсер
+    price = models.DecimalField("Моя ціна (грн)", max_digits=10, decimal_places=2)
+    parsed_price = models.DecimalField(
+        "Ціна з інтернету (грн)", max_digits=10, decimal_places=2, blank=True, null=True
+    )
+    use_parsed_price = models.BooleanField(
+        "Брати ціну з інтернету",
+        default=False,
+        help_text="Якщо увімкнено — на сайт і в бот передається ціна з інтернету замість ручної.",
+    )
+    source_url = models.URLField(
+        "Посилання на товар (для парсингу)",
+        max_length=500,
+        blank=True,
+        null=True,
+        help_text="Вставте посилання на сторінку товару на агромаркетплейсі.",
+    )
+    css_selector = models.CharField(
+        "CSS-селектор ціни (необов'язково)",
+        max_length=150,
+        blank=True,
+        default="",
+        help_text="Залиште порожнім для автопошуку. Приклад для нестандартних сайтів: .product-price__big",
+    )
+    last_parsed_at = models.DateTimeField("Останній парсинг", blank=True, null=True)
+
     in_stock = models.BooleanField("В наявності", default=True)
     updated_at = models.DateTimeField("Оновлено", auto_now=True)
 
@@ -44,5 +70,13 @@ class Product(models.Model):
         verbose_name_plural = "Каталог товарів"
         ordering = ['category', 'name']
 
+    @property
+    def active_price(self):
+        """Повертає ціну з інтернету, якщо режим увімкнено і ціна успішно спарсена."""
+        if self.use_parsed_price and self.parsed_price is not None:
+            return self.parsed_price
+        return self.price
+
     def __str__(self):
-        return f"{self.name} ({self.price} грн/{self.unit})"
+        mode = "авто" if (self.use_parsed_price and self.parsed_price) else "ручна"
+        return f"{self.name} ({self.active_price} грн/{self.unit} [{mode}])"
