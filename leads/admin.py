@@ -19,14 +19,15 @@ class ProductAdmin(admin.ModelAdmin):
         'unit',
         'price',
         'parsed_price',
+        'price_adjustment',
+        'display_active_price',
         'use_parsed_price',
         'in_stock',
-        'last_parsed_at',
     )
     list_filter = ('category', 'use_parsed_price', 'in_stock')
-    list_editable = ('price', 'use_parsed_price', 'in_stock')
+    list_editable = ('price', 'price_adjustment', 'use_parsed_price', 'in_stock')
     search_fields = ('name',)
-    readonly_fields = ('parsed_price', 'last_parsed_at', 'updated_at')
+    readonly_fields = ('parsed_price', 'display_active_price', 'last_parsed_at', 'updated_at')
     actions = ['parse_selected_prices']
 
     fieldsets = (
@@ -36,14 +37,20 @@ class ProductAdmin(admin.ModelAdmin):
         ('Керування ціною та автопарсинг', {
             'fields': (
                 'price',
+                'parsed_price',
+                'price_adjustment',
+                'display_active_price',
                 'use_parsed_price',
                 'source_url',
                 'css_selector',
-                'parsed_price',
                 'last_parsed_at',
             ),
         }),
     )
+
+    @admin.display(description="Фінальна ціна (грн)")
+    def display_active_price(self, obj):
+        return f"{obj.active_price} грн"
 
     @admin.action(description="🔄 Оновити ціни з сайтів-донорів")
     def parse_selected_prices(self, request, queryset):
