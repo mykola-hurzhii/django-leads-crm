@@ -1,3 +1,4 @@
+from decimal import Decimal, ROUND_HALF_UP
 from django.db import models
 
 
@@ -36,15 +37,22 @@ class Product(models.Model):
     unit = models.CharField("Одиниця виміру", max_length=20, default="т")
     norm_per_ha = models.FloatField("Норма витрати на 1 га")
 
-    # Двоконтурне ціноутворення: ручна ціна + автопарсер
+    # Двоконтурне ціноутворення: ручна ціна + автопарсер + коригування %
     price = models.DecimalField("Моя ціна (грн)", max_digits=10, decimal_places=2)
     parsed_price = models.DecimalField(
         "Ціна з інтернету (грн)", max_digits=10, decimal_places=2, blank=True, null=True
     )
+    price_adjustment = models.DecimalField(
+        "Коригування ціни (%)",
+        max_digits=5,
+        decimal_places=2,
+        default=Decimal("0.00"),
+        help_text="Відсоток від ціни з інтернету. Наприклад: -3.00 (знижка 3% від ринку) або 5.00 (націнка 5%).",
+    )
     use_parsed_price = models.BooleanField(
         "Брати ціну з інтернету",
         default=False,
-        help_text="Якщо увімкнено — на сайт і в бот передається ціна з інтернету замість ручної.",
+        help_text="Якщо увімкнено — на сайт і в бот передається ціна з інтернету (з урахуванням коригування %).",
     )
     source_url = models.URLField(
         "Посилання на товар (для парсингу)",
@@ -72,9 +80,10 @@ class Product(models.Model):
 
     @property
     def active_price(self):
-        """Повертає ціну з інтернету, якщо режим увімкнено і ціна успішно спарсена."""
+        """Повертає ціну з інтернету з урахуванням відсотка коригування або ручну ціну."""
         if self.use_parsed_price and self.parsed_price is not None:
-            return self.parsed_price
+            multiplier = Decimal("1") + (self.price_adjustment / Decimal("100"))
+            return (self.parsed_price * multiplier).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
         return self.price
 
     def __str__(self):
