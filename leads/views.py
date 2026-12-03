@@ -10,14 +10,12 @@ from rest_framework.response import Response
 from .models import Product
 from .serializers import LeadSerializer, ProductSerializer
 
-TELEGRAM_TOKEN = os.environ.get(
-    "TELEGRAM_TOKEN", "9061682504:AAHdVk4bMwRX8sK46hrP35zJu9VhVuTfYy0"
-)
-ADMIN_ID = os.environ.get("ADMIN_ID", "5281798463")
+TELEGRAM_TOKEN = os.environ.get("TELEGRAM_TOKEN")
+ADMIN_ID = os.environ.get("ADMIN_ID")
 
 
 def send_telegram_alert(client_name, phone, product, area_ha):
-    if not TELEGRAM_TOKEN:
+    if not TELEGRAM_TOKEN or not ADMIN_ID:
         return
     text = (
         f"🌐 *Нова заявка з B2B-сайту!*\n\n"
