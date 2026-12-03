@@ -1,13 +1,15 @@
 from decimal import Decimal, InvalidOperation
 import json
 import os
+from pathlib import Path
 import urllib.request
 from django.conf import settings
+from django.http import FileResponse
 from django.utils import timezone
 from rest_framework import status
 from rest_framework.decorators import api_view
 from rest_framework.response import Response
-from .models import Product
+from .models import Lead, Product
 from .serializers import LeadSerializer, ProductSerializer
 
 TELEGRAM_TOKEN = os.environ.get("TELEGRAM_TOKEN")
@@ -105,3 +107,24 @@ def sync_parsed_prices(request):
             continue
 
     return Response({"status": "ok", "updated": updated}, status=status.HTTP_200_OK)
+
+
+@api_view(['GET'])
+def backup_db_api(request):
+    """Віддає файл бази даних SQLite для зовнішнього воркера (захищено X-API-Key)."""
+    api_key = request.headers.get("X-API-Key")
+    if api_key != settings.CRM_API_KEY:
+        return Response(
+            {"error": "Invalid or missing API Key"},
+            status=status.HTTP_403_FORBIDDEN,
+        )
+
+    db_path = Path(settings.DATABASES["default"]["NAME"])
+    if not db_path.exists():
+        return Response({"error": "Database file not found"}, status=status.HTTP_404_NOT_FOUND)
+
+    response = FileResponse(open(db_path, "rb"), content_type="application/x-sqlite3")
+    response["Content-Disposition"] = 'attachment; filename="db.sqlite3"'
+    response["X-Leads-Count"] = str(Lead.objects.count())
+    response["X-Products-Count"] = str(Product.objects.count())
+    return response
