@@ -17,6 +17,7 @@ class CheckboxPRROClient:
         headers = {
             "Content-Type": "application/json",
             "Accept": "application/json",
+            "User-Agent": "Mozilla/5.0 (compatible; AgroPostachCRM/1.0)",
             "X-Client-Name": "AgroPostachCRM",
             "X-Client-Version": "1.0.0",
         }
@@ -37,7 +38,12 @@ class CheckboxPRROClient:
 
     def sign_in_cashier(self):
         """Авторизація касира за пін-кодом та отримання Bearer JWT токена."""
-        res = self._request("/cashier/signinPinCode", {"pin_code": self.pin_code}, method="POST")
+        res = self._request(
+            "/cashier/signinPinCode",
+            {"pin_code": self.pin_code},
+            method="POST",
+            use_license=True,
+        )
         self.access_token = res.get("access_token")
         return bool(self.access_token)
 
