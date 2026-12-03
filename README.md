@@ -2,7 +2,7 @@
 
 Центральна система керування каталогом, динамічним ціноутворенням, аналітикою продажів та клієнтськими заявками (**Single Source of Truth**), що об'єднує [B2B-лендінг](https://github.com/mykola-hurzhii/agro-landing) та [AI-консультанта в Telegram](https://github.com/mykola-hurzhii/agro-ai-telegram-bot) у єдиний автоматизований контур.
 
-- 🗄 **Адмін-панель CRM:** https://mykolahurzhii.pythonanywhere.com/admin/
+- 🗄 **Адмін-панель CRM:** https://mykolahurzhii.pythonanywhere.com/admin/lead/ *(демо-доступ Read-Only — логін: `recruiter`, пароль: `DemoUser2026`)*
 - 🌐 **B2B-сайт із калькулятором:** https://mykola-hurzhii.github.io/agro-landing/
 - 🤖 **AI-консультант у Telegram:** [@ai_biz_consult_2026_bot](https://t.me/ai_biz_consult_2026_bot)
 
