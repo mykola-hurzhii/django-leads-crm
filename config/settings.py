@@ -47,7 +47,6 @@ INSTALLED_APPS = [
     'rest_framework',
     'corsheaders',
     # Наші додатки:
-    'leads',
 ]
 
 MIDDLEWARE = [
