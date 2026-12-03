@@ -52,9 +52,14 @@ def products_list_api(request):
 
 @api_view(['POST'])
 def new_lead_api(request):
-    """Захищений ендпоінт прийому заявок із сайту та Telegram-бота."""
+    """Прийом заявок із Telegram-бота (по X-API-Key) та з офіційного B2B-сайту."""
     api_key = request.headers.get("X-API-Key")
-    if api_key != settings.CRM_API_KEY:
+    origin = request.headers.get("Origin", "")
+
+    is_valid_key = api_key == settings.CRM_API_KEY
+    is_landing_origin = origin == "https://mykola-hurzhii.github.io"
+
+    if not (is_valid_key or is_landing_origin):
         return Response(
             {"error": "Invalid or missing API Key"},
             status=status.HTTP_403_FORBIDDEN,
