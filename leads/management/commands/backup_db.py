@@ -2,6 +2,7 @@ from datetime import datetime
 import json
 import os
 from pathlib import Path
+import time
 import urllib.error
 import urllib.request
 import uuid
@@ -48,7 +49,6 @@ class Command(BaseCommand):
             f"📦 Товарів у каталозі: <b>{Product.objects.count()}</b>"
         )
 
-        # Формуємо multipart/form-data запит засобами стандартної бібліотеки
         boundary = f"----WebKitFormBoundary{uuid.uuid4().hex}"
         fields = {
             "chat_id": str(chat_id),
@@ -74,23 +74,37 @@ class Command(BaseCommand):
             file_bytes = db_file.read()
 
         body = b"".join(body_parts) + file_header + file_bytes + f"\r\n--{boundary}--\r\n".encode("utf-8")
-
         url = f"https://api.telegram.org/bot{bot_token}/sendDocument"
-        req = urllib.request.Request(
-            url,
-            data=body,
-            headers={"Content-Type": f"multipart/form-data; boundary={boundary}"},
-            method="POST",
-        )
 
-        try:
-            with urllib.request.urlopen(req, timeout=30) as resp:
-                result = json.loads(resp.read().decode("utf-8"))
-                if result.get("ok"):
-                    self.stdout.write(self.style.SUCCESS(f"Бекап {backup_filename} успішно надіслано в Telegram!"))
-                else:
+        max_attempts = 3
+        for attempt in range(1, max_attempts + 1):
+            req = urllib.request.Request(
+                url,
+                data=body,
+                headers={
+                    "Content-Type": f"multipart/form-data; boundary={boundary}",
+                    "Connection": "close",
+                },
+                method="POST",
+            )
+            try:
+                with urllib.request.urlopen(req, timeout=30) as resp:
+                    result = json.loads(resp.read().decode("utf-8"))
+                    if result.get("ok"):
+                        self.stdout.write(
+                            self.style.SUCCESS(f"Бекап {backup_filename} успішно надіслано в Telegram!")
+                        )
+                        return
                     self.stderr.write(self.style.ERROR(f"Відповідь Telegram API: {result}"))
-        except urllib.error.HTTPError as e:
-            self.stderr.write(self.style.ERROR(f"HTTP помилка {e.code}: {e.read().decode('utf-8', errors='ignore')}"))
-        except Exception as e:
-            self.stderr.write(self.style.ERROR(f"Помилка відправки: {e}"))
+                    return
+            except urllib.error.HTTPError as e:
+                self.stderr.write(
+                    self.style.ERROR(f"HTTP помилка {e.code}: {e.read().decode('utf-8', errors='ignore')}")
+                )
+                return
+            except Exception as e:
+                if attempt < max_attempts:
+                    self.stdout.write(f"Спроба {attempt}/{max_attempts} не вдалася ({e}). Повтор через 4 с...")
+                    time.sleep(4)
+                else:
+                    self.stderr.write(self.style.ERROR(f"Помилка відправки після {max_attempts} спроб: {e}"))
