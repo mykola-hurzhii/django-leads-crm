@@ -3,8 +3,9 @@ import json
 import os
 from pathlib import Path
 import urllib.request
+import xml.etree.ElementTree as ET
 from django.conf import settings
-from django.http import FileResponse
+from django.http import FileResponse, HttpResponse
 from django.utils import timezone
 from rest_framework import status
 from rest_framework.decorators import api_view
@@ -128,3 +129,44 @@ def backup_db_api(request):
     response["X-Leads-Count"] = str(Lead.objects.count())
     response["X-Products-Count"] = str(Product.objects.count())
     return response
+
+
+@api_view(['GET'])
+def export_bas_xml(request):
+    """Формує XML-вивантаження заявок у стандарті CommerceML 2.05 для обміну з BAS."""
+    api_key = request.headers.get("X-API-Key")
+    if api_key != settings.CRM_API_KEY:
+        return Response(
+            {"error": "Invalid or missing API Key"},
+            status=status.HTTP_403_FORBIDDEN,
+        )
+
+    root = ET.Element(
+        "КоммерческаяИнформация",
+        {
+            "ВерсияСхемы": "2.05",
+            "ДатаФормирования": timezone.now().strftime("%Y-%m-%dT%H:%M:%S"),
+        },
+    )
+
+    for lead in Lead.objects.all().order_by("-created_at")[:50]:
+        doc = ET.SubElement(root, "Документ")
+        ET.SubElement(doc, "Ид").text = f"AGRO-LEAD-{lead.id}"
+        ET.SubElement(doc, "Номер").text = str(lead.id)
+        ET.SubElement(doc, "Дата").text = lead.created_at.strftime("%Y-%m-%d")
+        ET.SubElement(doc, "ХозОперация").text = "Заказ товара"
+        ET.SubElement(doc, "Роль").text = "Продавец"
+        ET.SubElement(doc, "Валюта").text = "UAH"
+        ET.SubElement(doc, "Комментарий").text = f"Площа: {lead.area_ha} га | Запит: {lead.product}"
+
+        contragents = ET.SubElement(doc, "Контрагенты")
+        ca = ET.SubElement(contragents, "Контрагент")
+        ET.SubElement(ca, "Ид").text = f"CLIENT-{lead.id}"
+        ET.SubElement(ca, "Наименование").text = lead.client_name
+        contacts = ET.SubElement(ca, "Контакты")
+        contact = ET.SubElement(contacts, "Контакт")
+        ET.SubElement(contact, "Тип").text = "Телефон"
+        ET.SubElement(contact, "Значение").text = lead.phone
+
+    xml_bytes = ET.tostring(root, encoding="utf-8", xml_declaration=True)
+    return HttpResponse(xml_bytes, content_type="application/xml; charset=utf-8")
