@@ -18,11 +18,9 @@ class Command(BaseCommand):
             or getattr(leads_views, "TELEGRAM_TOKEN", None)
         )
         chat_id = (
-            os.getenv("TELEGRAM_CHAT_ID")
-            or os.getenv("CHAT_ID")
-            or getattr(leads_views, "TELEGRAM_CHAT_ID", None)
-            or getattr(leads_views, "CHAT_ID", None)
-            or getattr(leads_views, "ADMIN_CHAT_ID", None)
+            os.getenv("ADMIN_ID")
+            or os.getenv("TELEGRAM_CHAT_ID")
+            or getattr(leads_views, "ADMIN_ID", None)
         )
 
         if not bot_token or not chat_id:
