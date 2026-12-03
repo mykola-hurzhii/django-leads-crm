@@ -4,6 +4,7 @@ from pathlib import Path
 from django.conf import settings
 from django.core.management.base import BaseCommand
 import requests
+from leads import views as leads_views
 from leads.models import Lead, Product
 
 
@@ -11,12 +12,24 @@ class Command(BaseCommand):
     help = "Надсилає резервну копію бази даних SQLite у Telegram адміністратору"
 
     def handle(self, *args, **options):
-        bot_token = os.getenv("TELEGRAM_BOT_TOKEN")
-        chat_id = os.getenv("TELEGRAM_CHAT_ID")
+        bot_token = (
+            os.getenv("TELEGRAM_TOKEN")
+            or os.getenv("TELEGRAM_BOT_TOKEN")
+            or getattr(leads_views, "TELEGRAM_TOKEN", None)
+        )
+        chat_id = (
+            os.getenv("TELEGRAM_CHAT_ID")
+            or os.getenv("CHAT_ID")
+            or getattr(leads_views, "TELEGRAM_CHAT_ID", None)
+            or getattr(leads_views, "CHAT_ID", None)
+            or getattr(leads_views, "ADMIN_CHAT_ID", None)
+        )
 
         if not bot_token or not chat_id:
             self.stderr.write(
-                self.style.ERROR("Помилка: не задані TELEGRAM_BOT_TOKEN або TELEGRAM_CHAT_ID.")
+                self.style.ERROR(
+                    f"Не знайдено параметри (token={'OK' if bot_token else 'MISSING'}, chat_id={'OK' if chat_id else 'MISSING'})."
+                )
             )
             return
 
