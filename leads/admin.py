@@ -1,6 +1,7 @@
 from datetime import datetime
 import io
 from django.contrib import admin, messages
+from django.db.models import Count, Sum
 from django.http import HttpResponse
 from openpyxl import Workbook
 from openpyxl.styles import Alignment, Font, PatternFill
@@ -15,6 +16,41 @@ class LeadAdmin(admin.ModelAdmin):
     list_editable = ('status',)
     search_fields = ('client_name', 'phone', 'product')
     actions = ['export_leads_to_excel']
+
+    def changelist_view(self, request, extra_context=None):
+        extra_context = extra_context or {}
+
+        # 1. Загальна агрегація по всій базі заявок
+        totals = Lead.objects.aggregate(
+            total_leads=Count('id'),
+            total_area=Sum('area_ha'),
+        )
+        total_leads = totals['total_leads'] or 0
+        total_area = totals['total_area'] or 0
+
+        # 2. Розподіл за статусами (воронка)
+        status_counts = {
+            item['status']: item['count']
+            for item in Lead.objects.values('status').annotate(count=Count('id'))
+        }
+
+        new_count = status_counts.get('new', 0)
+        in_progress_count = status_counts.get('in_progress', 0)
+        done_count = status_counts.get('done', 0)
+
+        # Конверсія в успішні угоди (%)
+        conversion_rate = round((done_count / total_leads) * 100, 1) if total_leads > 0 else 0
+
+        extra_context['kpi'] = {
+            'total_leads': total_leads,
+            'total_area': round(total_area, 1),
+            'new_count': new_count,
+            'in_progress_count': in_progress_count,
+            'done_count': done_count,
+            'conversion_rate': conversion_rate,
+        }
+
+        return super().changelist_view(request, extra_context=extra_context)
 
     @admin.action(description="📥 Експортувати вибрані заявки в Excel (.xlsx)")
     def export_leads_to_excel(self, request, queryset):
@@ -33,7 +69,6 @@ class LeadAdmin(admin.ModelAdmin):
         ]
         ws.append(headers)
 
-        # Стилізація шапки таблиці (фірмовий темно-зелений колір АгроПостач Плюс)
         header_fill = PatternFill(start_color="1B4332", end_color="1B4332", fill_type="solid")
         header_font = Font(color="FFFFFF", bold=True, size=11)
         for cell in ws[1]:
@@ -42,7 +77,6 @@ class LeadAdmin(admin.ModelAdmin):
             cell.alignment = Alignment(horizontal="center", vertical="center")
         ws.row_dimensions[1].height = 24
 
-        # Заповнення рядків даними з бази
         for lead in queryset:
             ws.append([
                 lead.id,
@@ -54,7 +88,6 @@ class LeadAdmin(admin.ModelAdmin):
                 lead.created_at.strftime("%d.%m.%Y %H:%M"),
             ])
 
-        # Автоматичний підбір ширини колонок під вміст
         for col in ws.columns:
             max_length = 0
             col_letter = col[0].column_letter
