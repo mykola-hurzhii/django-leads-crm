@@ -20,7 +20,6 @@ class LeadAdmin(admin.ModelAdmin):
     def changelist_view(self, request, extra_context=None):
         extra_context = extra_context or {}
 
-        # 1. Загальна агрегація по всій базі заявок
         totals = Lead.objects.aggregate(
             total_leads=Count('id'),
             total_area=Sum('area_ha'),
@@ -28,7 +27,6 @@ class LeadAdmin(admin.ModelAdmin):
         total_leads = totals['total_leads'] or 0
         total_area = totals['total_area'] or 0
 
-        # 2. Розподіл за статусами (воронка)
         status_counts = {
             item['status']: item['count']
             for item in Lead.objects.values('status').annotate(count=Count('id'))
@@ -37,8 +35,6 @@ class LeadAdmin(admin.ModelAdmin):
         new_count = status_counts.get('new', 0)
         in_progress_count = status_counts.get('in_progress', 0)
         done_count = status_counts.get('done', 0)
-
-        # Конверсія в успішні угоди (%)
         conversion_rate = round((done_count / total_leads) * 100, 1) if total_leads > 0 else 0
 
         extra_context['kpi'] = {
@@ -155,12 +151,26 @@ class ProductAdmin(admin.ModelAdmin):
     def parse_selected_prices(self, request, queryset):
         updated_count = 0
         errors = []
+        proxy_blocked = False
+
         for product in queryset:
             ok, msg = update_product_price(product)
             if ok:
                 updated_count += 1
+            elif "403 Forbidden" in msg or "Tunnel connection failed" in msg:
+                proxy_blocked = True
+                break
             else:
                 errors.append(msg)
+
+        if proxy_blocked:
+            self.message_user(
+                request,
+                "ℹ️ Прямий парсинг із цього сервера обмежений проксі-політикою хостингу. "
+                "Ціни автоматично оновлюються воркером на Render (кожні 6 год) або миттєво за командою /sync у Telegram-боті.",
+                level=messages.INFO,
+            )
+            return
 
         if updated_count:
             self.message_user(
