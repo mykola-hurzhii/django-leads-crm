@@ -1,19 +1,6 @@
-from decimal import Decimal, InvalidOperation
-import html
-import json
-import os
-from pathlib import Path
-import urllib.request
-import urllib.error
-import xml.etree.ElementTree as ET
-from django.conf import settings
-from django.http import FileResponse, HttpResponse
-from django.utils import timezone
-from rest_framework import status
-from rest_framework.decorators import api_view
-from rest_framework.response import Response
-from .models import Lead, Product
-from .serializers import LeadSerializer, ProductSerializer
+import requests
+from requests.adapters import HTTPAdapter
+from urllib3.util.retry import Retry
 
 
 def send_telegram_alert(client_name, phone, product, area_ha):
@@ -42,17 +29,24 @@ def send_telegram_alert(client_name, phone, product, area_ha):
         f"📐 <b>Площа:</b> {html.escape(str(area_ha))} га"
     )
     url = f"https://api.telegram.org/bot{token}/sendMessage"
-    payload = json.dumps({
+    payload = {
         "chat_id": str(admin_id).strip(),
         "text": text,
         "parse_mode": "HTML",
-    }).encode("utf-8")
-    req = urllib.request.Request(
-        url, data=payload, headers={"Content-Type": "application/json"}, method="POST"
+    }
+
+    session = requests.Session()
+    retries = Retry(
+        total=3,
+        backoff_factor=0.5,
+        status_forcelist=[500, 502, 503, 504],
+        allowed_methods=["POST"],
     )
+    session.mount("https://", HTTPAdapter(max_retries=retries))
+
     try:
-        urllib.request.urlopen(req, timeout=10)
-    except urllib.error.HTTPError as e:
-        print(f"[Telegram HTTP error {e.code}]: {e.read().decode('utf-8', errors='ignore')}")
+        resp = session.post(url, json=payload, timeout=10)
+        if not resp.ok:
+            print(f"[Telegram HTTP error {resp.status_code}]: {resp.text}")
     except Exception as e:
         print(f"[Telegram alert error]: {e}")
